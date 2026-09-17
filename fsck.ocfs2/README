@@ -1,0 +1,20 @@
+fsck.ocfs experimental fix the group bg_size change.
+
+files:
+
+   402928 Sep 17 10:52 fsck.ocfs2.el8
+   398832 Sep 17 10:42 fsck.ocfs2.el9
+  1321231 Sep 17 10:41 ocfs2-tools-1.8.6.fix.bg_size.tar.bz2
+
+To just detect the group bitmap sizes run:
+
+ # fsck.ocfs2 -f -n -v /dev/sdX | grep repr_grp_desc
+
+To repair drop the '-n' and '-v'. When a bad entry is detected it will say
+something like:
+
+  Group descriptor at block #4 claims to have 4032 bitmap size which is greater
+  than 256 maximum bits. Drop its bitmap size down to the maximum?
+
+Enter 'y' to fix
+
