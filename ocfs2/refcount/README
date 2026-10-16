@@ -1,0 +1,10 @@
+This fsck.ocfs2 corrects a filesystem that panics removing a reflinked file
+that has duplicate refcount extents by removing the refcount feature on
+the file.
+
+A better solution to remove the duplicate entries is being developed but
+we found addition problems (duplicate shared and unshared clusters)
+with the file extent lists that needs additional changes. 
+
+run fsck.ocfs2 on the filesystem 2-3 times to remove all the refcount
+extents and allow the clone on the shared blocks to work.
