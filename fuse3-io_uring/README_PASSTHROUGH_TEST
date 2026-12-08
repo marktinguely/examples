@@ -1,0 +1,90 @@
+Before running io_uring tests in fuse, io_uring must be enabled:
+
+ echo 1 > /sys/module/fuse/parameters/enable_uring
+ cat /sys/module/fuse/parameters/enable_uring
+
+and it will answer 'Y'
+
+
+The fuse3 example directory has many programs to run and one
+is the passthrough code.
+
+The passthrough programs can use io_uring or not, and can use
+write-through or write-back modes. The passthrough_hp is suppose
+to be the 'high performance' version, so I use that here.
+
+To run the write-through mode (debug enabled):
+
+ example/passthrough_hp --debug-fuse --nocache -o io_uring -o io_uring_q_depth=8 /mnt /tmp/fuse_mnt
+
+or regular without the debug enabled
+
+ example/passthrough_hp --nocache -o io_uring -o io_uring_q_depth=8 /mnt /tmp/fuse_mnt
+
+To run the write-back mode:
+
+ example/passthrough_hp -o io_uring -o io_uring_q_depth=8 /mnt /tmp/fuse_mnt
+
+This mounts the files /mnt onto a new fuse filesystem at /tmp/fuse_mnt
+note this make a filesystem called '=' that backs the files in /mnt.
+This can fill your local filesystem, so run this command from a filesystem
+with extra space.
+
+I have used fio to test this passthrough filesystem
+
+big IO:
+
+fio --name=seq_rw \
+  --filename=/tmp/fuse_mnt/fio-file \
+  --rw=readwrite \
+  --bs=1M \
+  --size=1G \
+  --numjobs=4 \
+  --ioengine=libaio \
+  --iodepth=16 \
+  --direct=1 \
+  --group_reporting
+
+small IO:
+
+fio --name=rand_4k \
+  --filename=/tmp/fuse_mnt/fio-file \
+  --rw=randrw \
+  --rwmixread=70 \
+  --bs=4k \
+  --size=512M \
+  --numjobs=4 \
+  --iodepth=32 \
+  --ioengine=io_uring \
+  --direct=1 \
+  --time_based \
+  --runtime=30 \
+  --group_reporting
+
+
+one can run the tests on the raw fileystem by changing the path of the
+file but make sure you use the '--ioengine=libaio'.
+
+The directory unmounts like a normal filesystem:
+
+
+ umount /tmp/fuse_mnt
+
+
+On a virtual machine, the fuse filesystem gives me the performance of:
+
+Run status group 0 (all jobs):
+   READ: bw=10.9MiB/s (11.5MB/s), 10.9MiB/s-10.9MiB/s (11.5MB/s-11.5MB/s), io=329MiB (345MB), run=30092-30092msec
+  WRITE: bw=4845KiB/s (4962kB/s), 4845KiB/s-4845KiB/s (4962kB/s-4962kB/s), io=142MiB (149MB), run=30092-30092msec
+[root@mtinguely-instance-20250725-0700 mnt]# fio --name=rand_4k   --filename=/mnt/fio-file   --rw=randrw   --rwmixread=70   --bs=4k   --size=512M   --numjobs=4   --iodepth=32   --ioengine=io_uring   --direct=1   --time_based   --runtime=30   --group_reporting
+rand_4k: (g=0): rw=randrw, bs=(R) 4096B-4096B, (W) 4096B-4096B, (T) 4096B-4096B, ioengine=io_uring, iodepth=32
+
+and the real filesystem gives me the performance of:
+
+un status group 0 (all jobs):
+   READ: bw=10.9MiB/s (11.4MB/s), 10.9MiB/s-10.9MiB/s (11.4MB/s-11.4MB/s), io=327MiB (343MB), run=30099-30099msec
+  WRITE: bw=4814KiB/s (4930kB/s), 4814KiB/s-4814KiB/s (4930kB/s-4930kB/s), io=142MiB (148MB), run=30099-30099msec
+
+Disk stats (read/write):
+  sdb: ios=83373/36096, merge=0/0, ticks=3431295/376143, in_queue=3807439, util=100.00%
+

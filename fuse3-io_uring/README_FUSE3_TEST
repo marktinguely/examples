@@ -1,0 +1,118 @@
+Before running io_uring tests in fuse, io_uring must be enabled:
+
+ echo 1 > /sys/module/fuse/parameters/enable_uring
+ cat /sys/module/fuse/parameters/enable_uring
+
+and it will answer 'Y'
+
+
+The RPMS do not build the libfuse3 tests.
+To build the libfuse3 tests:
+
+1. download the sources:
+
+ https://github.com/libfuse/libfuse/releases/download/fuse-3.18.3/fuse-3.18.3.tar.gz
+
+2. and unpack:
+
+ tar zxf fuse-3.18.3.tar.gz
+ cd fuse-3.18.3/test
+
+3. I had to remove the '--no-pager' from test/ci-build.sh:
+
+diff --git a/test/ci-build.sh b/test/ci-build.sh
+index 3006795f..5df24698 100755
+--- a/test/ci-build.sh
++++ b/test/ci-build.sh
+@@ -142,7 +142,7 @@ if [ "${SANITIZE}" = 1 ]; then
+     meson setup --reconfigure "${SOURCE_DIR}"
+ fi
+ 
+-meson configure --no-pager      # what was actually configured
++meson configure #  --no-pager      # what was actually configured
+ ninja
+ sudo env PATH="$PATH" ninja install
+
+4. edit run-tests.py
+
+diff --git a/test/run-tests.py b/test/run-tests.py
+index d536c0c7..1aafd30f 100755
+--- a/test/run-tests.py
++++ b/test/run-tests.py
+@@ -1,4 +1,4 @@
+-#!/usr/bin/env python3
++#!/usr/bin/env /usr/bin/python3.12
+ """Run the libfuse shell test suite.
+ 
+ Every executable cases/**/*.sh outside cases/lib is a test, as is every entry
+@@ -702,7 +702,7 @@ class TestRunner:
+         if enabled in ('N', '0'):
+             return ('io-uring is disabled in the fuse module\n'
+                     f'      echo Y | sudo tee {FUSE_URING_PARAM}')
+-        return f'the kernel did not offer {IO_URING_CAP}'
++        return ''
+ 
+     def report_environment(self) -> None:
+         """Say what will silently degrade before any test runs."""
+
+5. build the tests:
+
+./ci-build.sh --name build --root --io-uring  --work-dir . 
+
+this will build the directories build-build and install-build
+
+6. run the tests using io_uring:
+
+ cd build-build
+ ../run-tests.py --io-uring-queue-depth 16 --io-uring 
+
+I found the write-cache test failing and timing out. This is an intereaction
+with the bpf with falcon. One can verify with the test:
+
+ mkdir /tmp/mnt
+ ./test/test_write_cache -o io_uring -d /tmp/mnt
+
+There will be a LOOKUP racing with the RELEASE from a bpfp/N:
+
+cqe unique: 138, opcode: WRITE (16), nodeid: 2, insize: 2048, pid: 64972
+    unique: 138, result=8
+cqe unique: 140, opcode: FLUSH (25), nodeid: 2, insize: 0, pid: 64972
+    unique: 140, result=0
+cqe unique: 142, opcode: RELEASE (18), nodeid: 2, insize: 0, pid: 0
+    unique: 142, result=0
+cqe unique: 144, opcode: LOOKUP (1), nodeid: 1, insize: 9, pid: 60748
+    unique: 144, result=128
+
+crash> bt 60748
+PID: 60748    TASK: ffff8a6c0005b780  CPU: 1    COMMAND: "bpfrb/0"
+ #0 [ffffcf0b034bf818] __schedule at ffffffff846669d0
+ #1 [ffffcf0b034bf880] schedule at ffffffff84666d17
+ #2 [ffffcf0b034bf890] request_wait_answer at ffffffffc101cf30 [fuse]
+ #3 [ffffcf0b034bf8e8] __fuse_simple_request at ffffffffc101d180 [fuse]
+ #4 [ffffcf0b034bf918] fuse_dentry_revalidate at ffffffffc10202c0 [fuse]
+ #5 [ffffcf0b034bfa90] lookup_fast at ffffffff83b17a7f
+ #6 [ffffcf0b034bfab0] walk_component at ffffffff83b1baff
+ #7 [ffffcf0b034bfae0] path_lookupat at ffffffff83b1cc5a
+ #8 [ffffcf0b034bfb18] filename_lookup at ffffffff83b1d68e
+ #9 [ffffcf0b034bfc40] vfs_statx at ffffffff83b0d29d
+#10 [ffffcf0b034bfc98] vfs_fstatat at ffffffff83b0d770
+#11 [ffffcf0b034bfcc0] __do_sys_newstat at ffffffff83b0d8ed
+#12 [ffffcf0b034bfd98] do_syscall_64 at ffffffff84659a80
+#13 [ffffcf0b034bff40] entry_SYSCALL_64_after_hwframe at ffffffff8480012f
+    RIP: 00007f1954f1041a  RSP: 00007f19235fcf08  RFLAGS: 00000246
+    RAX: ffffffffffffffda  RBX: 0000000000008000  RCX: 00007f1954f1041a
+    RDX: 00007f19235fcf10  RSI: 00007f19235fcf10  RDI: 00007f1920e08730
+    RBP: 00007f1920e08730   R8: 0000000000000001   R9: 00007f19235fd0fb
+    R10: 00007f1954fb1c20  R11: 0000000000000246  R12: 00007f19235fcff8
+    R13: 00007f19235fcf10  R14: 00000000ffffffff  R15: 00000000000c0000
+    ORIG_RAX: 0000000000000004  CS: 0033  SS: 002b
+
+one can get around it by stopping falcon:
+
+ systemctl stop falcon-sensor
+
+you can restart falcon by:
+
+ systemctl start falcon-sensor
+
+The test runs fine for several minutes after starting falcon.

@@ -1,0 +1,45 @@
+Before running io_uring tests in fuse, io_uring must be enabled:
+
+ echo 1 > /sys/module/fuse/parameters/enable_uring
+ cat /sys/module/fuse/parameters/enable_uring
+
+and it will answer 'Y'
+
+
+compile fuse_uring_test.c
+
+gcc -Wno-incompatible-pointer-types fuse_uring_test.c -I/usr/include/fuse3/ -lfuse3 -o fuse_uring_test
+
+Mount the fuse filesystem with debug output:
+
+./fuse_uring_test -f -o io_uring /tmp/fuse_mnt &
+
+outputs:
+init: kernel capable=0xffbfffdb want=0x80009809 io_uring_capable=yes
+getattr: request=1 over_io_uring=yes
+readdir: request=3 over_io_uring=yes
+lookup: request=4 over_io_uring=yes
+readdir: request=5 over_io_uring=yes
+...
+
+Or mount the fuse filesystem without debug output:
+
+./fuse_uring_test -o io_uring /tmp/fuse_mnt &
+
+and you can run fio tests on the file /tmp/fuse_mnt/testfile
+using command:
+
+ fio --name=iops-test-job \
+  --filename=/tmp/fuse_mnt/testfile \
+  --rw=randrw \ 
+  --bs=4k \
+  --ioengine=io_uring \
+  --iodepth=8 \
+  --runtime=60 \
+  --numjobs=8 \
+  --direct=1 \
+  --time_based \
+  --group_reporting \
+  --eta-newline=1
+
+the file cannot be replaced, so there is no '--size=' entry
