@@ -1,0 +1,33 @@
+---- use the io_uring engine ----
+fio --name=iops-test-job   --filename=/tmp/fuse_mnt/testfile   --rw=randrw   --bs=4k   --ioengine=io_uring   --iodepth=8   --runtime=60   --numjobs=8   --direct=1   --time_based   --group_reporting   --eta-newline=1
+
+./fuse_uring_test /tmp/fuse_mnt
+
+Run status group 0 (all jobs):
+   READ: bw=104MiB/s (109MB/s), 104MiB/s-104MiB/s (109MB/s-109MB/s), io=6255MiB (6559MB), run=60003-60003msec
+  WRITE: bw=104MiB/s (109MB/s), 104MiB/s-104MiB/s (109MB/s-109MB/s), io=6261MiB (6566MB), run=60003-60003mseco
+
+./fuse_uring_test -o io_uring /tmp/fuse_mnt
+Run status group 0 (all jobs):
+   READ: bw=198MiB/s (208MB/s), 198MiB/s-198MiB/s (208MB/s-208MB/s), io=11.6GiB (12.5GB), run=60001-60001msec
+  WRITE: bw=198MiB/s (208MB/s), 198MiB/s-198MiB/s (208MB/s-208MB/s), io=11.6GiB (12.5GB), run=60001-60001msec
+
+---- use the libaio ioengine ----
+fio --name=iops-test-job   --filename=/tmp/fuse_mnt/testfile   --rw=randrw   --bs=4k   --ioengine=libaio   --iodepth=8   --runtime=60   --numjobs=8   --direct=1   --time_based   --group_reporting   --eta-newline=1
+
+./fuse_uring_test /tmp/fuse_mnt
+
+Run status group 0 (all jobs):
+   READ: bw=96.6MiB/s (101MB/s), 96.6MiB/s-96.6MiB/s (101MB/s-101MB/s), io=5795MiB (6076MB), run=60001-60001msec
+  WRITE: bw=96.7MiB/s (101MB/s), 96.7MiB/s-96.7MiB/s (101MB/s-101MB/s), io=5803MiB (6085MB), run=60001-60001msec
+
+./fuse_uring_test -o io_uring /tmp/fuse_mnt
+
+Run status group 0 (all jobs):
+   READ: bw=186MiB/s (195MB/s), 186MiB/s-186MiB/s (195MB/s-195MB/s), io=10.9GiB (11.7GB), run=60001-60001msec
+  WRITE: bw=186MiB/s (195MB/s), 186MiB/s-186MiB/s (195MB/s-195MB/s), io=10.9GiB (11.7GB), run=60001-60001msec
+
+
+The io_uring ioengine helps the fio performance numbers but the
+enabling the io_uring on the fuse filesystem helps performance
+numbers more.
