@@ -116,3 +116,24 @@ you can restart falcon by:
  systemctl start falcon-sensor
 
 The test runs fine for several minutes after starting falcon.
+
+Another solution is edit the test/test_write_cache.c to move the
+fuse_session_exit() call to be after the fuse_session_unmount() call:
+
+        /* Stop file system */
+        fuse_session_unmount(se);
+        sleep(1);
+        fuse_session_exit(se);
+        assert(pthread_join(fs_thread, NULL) == 0);
+
+The sleep gives my slow system another buffer for the falcon/bpf worker
+to catch up.
+
+There are a couple tests that run as a non-superuser.  If you want to
+run the tests as a non-superuser, you need to open the log directory
+and suid the fusemount3 program:
+
+chmod 777 /var/tmp/fuse-tests
+chmod u+s /home/opc/libfuse/test/build-build/util/fusermount3
+
+More tests are skipped as a non-superuser.
